@@ -19,11 +19,7 @@ pub struct GameInfo {
 }
 
 pub fn read(folder: &Path) -> GameInfo {
-    let xml = std::fs::read(folder.join("MicrosoftGame.config"))
-        .ok()
-        .and_then(|raw| decode_text(&raw))
-        .map(|x| without_comments(&x))
-        .unwrap_or_default();
+    let xml = config_xml(folder).unwrap_or_default();
     GameInfo {
         display_name: xml_attr(&xml, "ShellVisuals", "DefaultDisplayName")
             .filter(|n| !n.trim().is_empty() && !n.starts_with("ms-resource:")),
@@ -124,14 +120,26 @@ pub fn xcl_title(folder: &Path, info: &GameInfo) -> String {
 
 /// `<TitleId>` of MicrosoftGame.config (VIctory keeps data under it).
 pub fn title_id(folder: &Path) -> Option<u32> {
-    let xml = std::fs::read(folder.join("MicrosoftGame.config"))
-        .ok()
-        .and_then(|raw| decode_text(&raw))
-        .map(|x| without_comments(&x))?;
+    let xml = config_xml(folder)?;
     let start = xml.find("<TitleId>")? + "<TitleId>".len();
     let end = xml[start..].find("</TitleId>")? + start;
     let s = xml[start..end].trim();
     u32::from_str_radix(s.trim_start_matches("0x").trim_start_matches("0X"), 16).ok()
+}
+
+/// MicrosoftGame.config without comments. Dumps spell the name in either
+/// case (`MicrosoftGame.Config`), which matters off Windows.
+fn config_xml(folder: &Path) -> Option<String> {
+    let path = std::fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| {
+            p.file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case("MicrosoftGame.config"))
+        })?;
+    let raw = std::fs::read(path).ok()?;
+    decode_text(&raw).map(|x| without_comments(&x))
 }
 
 fn xml_attr(xml: &str, tag: &str, attr: &str) -> Option<String> {
@@ -237,7 +245,8 @@ mod tests {
     #[test]
     fn reads_config() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("MicrosoftGame.config"), CONFIG).unwrap();
+        // spelled as real dumps spell it
+        std::fs::write(dir.path().join("MicrosoftGame.Config"), CONFIG).unwrap();
         std::fs::write(dir.path().join("Game.exe"), b"MZ").unwrap();
         let info = read(dir.path());
         assert_eq!(info.display_name.as_deref(), Some("Ratchet & Co"));
