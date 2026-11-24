@@ -4,9 +4,10 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme, Disableable, IconName, Selectable, Sizable, StyledExt, TitleBar, WindowExt,
-    button::{Button, ButtonVariants},
+    ActiveTheme, Disableable, Selectable, Sizable, StyledExt, TitleBar, WindowExt,
+    button::{Button, ButtonVariant, ButtonVariants},
     h_flex,
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
     notification::Notification,
@@ -468,13 +469,48 @@ impl Launcher {
         self.select(self.settings.games.len() - 1, window, cx);
     }
 
-    fn remove_game(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(i) = self.selected else { return };
-        let name = self.settings.games.remove(i).name;
-        self.selected = if self.settings.games.is_empty() {
-            None
-        } else {
-            Some(i.saturating_sub(1))
+    /// Asks before removing game `ix` from the library.
+    fn confirm_remove(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(game) = self.settings.games.get(ix) else {
+            return;
+        };
+        let (name, folder) = (game.name.clone(), game.folder.clone());
+        let this = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |dialog, _, _| {
+            let (this, folder) = (this.clone(), folder.clone());
+            dialog
+                .confirm()
+                .title(format!("Remove {name}?"))
+                .description(format!(
+                    "It leaves the library only; the files in {} are untouched.",
+                    folder.display()
+                ))
+                .ok_text("Remove")
+                .ok_variant(ButtonVariant::Danger)
+                .on_ok(move |_, window, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        // by folder, not index: the list may change while the dialog is open
+                        if let Some(i) = this.settings.games.iter().position(|g| g.folder == folder)
+                        {
+                            this.remove_game(i, window, cx);
+                        }
+                    });
+                    true
+                })
+        });
+    }
+
+    fn remove_game(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if ix >= self.settings.games.len() {
+            return;
+        }
+        let name = self.settings.games.remove(ix).name;
+
+        self.selected = match self.selected {
+            _ if self.settings.games.is_empty() => None,
+            Some(s) if s > ix => Some(s - 1),
+            Some(s) if s == ix => Some(s.saturating_sub(1)),
+            s => s,
         };
         self.save(window, cx);
         self.fill_game_form(window, cx);
@@ -674,6 +710,7 @@ impl Launcher {
 
     fn render_sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
+        let busy = self.running.is_some();
         let games = self.settings.games.iter().enumerate().map(|(i, g)| {
             let active = self.page == Page::Game && self.selected == Some(i);
             let name: SharedString = if g.name.trim().is_empty() {
@@ -683,8 +720,10 @@ impl Launcher {
             };
             h_flex()
                 .id(("game", i))
-                .px_3()
-                .py_2()
+                .group("game-row")
+                .pl_3()
+                .pr_1()
+                .py_1()
                 .gap_2()
                 .rounded(theme.radius)
                 .cursor_pointer()
@@ -701,10 +740,22 @@ impl Launcher {
                         .child(name),
                 )
                 .child(
+                    // appears while the game row is hovered
                     div()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child(g.runtime.label()),
+                        .opacity(0.)
+                        .group_hover("game-row", |s| s.opacity(1.))
+                        .child(
+                            Button::new(("remove-game", i))
+                                .icon(IconName::Trash)
+                                .ghost()
+                                .xsmall()
+                                .tooltip("Remove from library")
+                                .disabled(busy)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    cx.stop_propagation();
+                                    this.confirm_remove(i, window, cx);
+                                })),
+                        ),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| this.select(i, window, cx)))
         });
@@ -958,7 +1009,11 @@ impl Launcher {
                         .ghost()
                         .small()
                         .disabled(busy)
-                        .on_click(cx.listener(|this, _, window, cx| this.remove_game(window, cx))),
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            if let Some(i) = this.selected {
+                                this.confirm_remove(i, window, cx);
+                            }
+                        })),
                 ),
             );
 
