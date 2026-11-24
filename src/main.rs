@@ -2,5 +2,6 @@
 #![allow(dead_code)]
 mod model;
 mod gamedir;
+mod backend;
 
 fn main() {}
