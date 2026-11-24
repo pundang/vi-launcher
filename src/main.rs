@@ -3,5 +3,6 @@
 mod model;
 mod gamedir;
 mod backend;
+mod xcl_config;
 
 fn main() {}
