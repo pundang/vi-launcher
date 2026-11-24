@@ -365,4 +365,54 @@ mod tests {
         };
         assert_eq!(l.display(), "$env:K=v; \"C:\\a b\\x.exe\" run D:\\g");
     }
+
+    /// Against a real unpacked game and the real runtimes, which cannot live
+    /// in the repo. Run with:
+    ///   $env:VI_GAME_DIR='D:\Games\…'; $env:VI_VICTORY_EXE='…\victory.exe';
+    ///   $env:VI_XCL_EXE='…\xcl.exe'; cargo test real_game -- --ignored --nocapture
+    #[test]
+    #[ignore = "needs VI_GAME_DIR, VI_VICTORY_EXE and VI_XCL_EXE"]
+    fn real_game() {
+        use crate::runner::{Exit, Running};
+        let var = |k: &str| PathBuf::from(std::env::var(k).unwrap_or_else(|_| panic!("set {k}")));
+        let folder = var("VI_GAME_DIR");
+        let settings = Settings {
+            victory_exe: Some(var("VI_VICTORY_EXE")),
+            xcl_exe: Some(var("VI_XCL_EXE")),
+            ..Settings::default()
+        };
+        // what "Add game folder" does
+        let info = gamedir::read(&folder);
+        let mut game = Game {
+            name: info.suggested_name(&folder),
+            runtime: info.suggested_runtime(),
+            folder: folder.clone(),
+            ..Game::default()
+        };
+        let exe = game_exe(&game).expect("game exe detected");
+        println!("{} ({:?}) -> {}", game.name, game.runtime, exe.display());
+        assert!(info.identity.is_some(), "MicrosoftGame.config not read");
+        assert!(gamedir::title_id(&folder).is_some());
+
+        for runtime in [Runtime::Victory, Runtime::Xcl] {
+            game.runtime = runtime;
+            let play = build(&settings, &game, Action::Play).unwrap();
+            println!("{}", play.display());
+            // the read-only check runs the real runtime end to end
+            let check = build(&settings, &game, Action::Check).unwrap();
+            let mut r = Running::start(&check).unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            let exit = loop {
+                if let Some(e) = r.try_exit() {
+                    break e;
+                }
+                assert!(std::time::Instant::now() < deadline, "{runtime:?} check hung");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            };
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let (lines, _) = r.lines_since(0);
+            assert_eq!(exit, Exit::Code(0), "{runtime:?}: {lines:#?}");
+            assert!(!lines.is_empty(), "{runtime:?} printed nothing");
+        }
+    }
 }
