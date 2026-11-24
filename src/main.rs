@@ -5,5 +5,6 @@ mod gamedir;
 mod backend;
 mod xcl_config;
 mod runner;
+mod syscheck;
 
 fn main() {}
