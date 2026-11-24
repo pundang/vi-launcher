@@ -744,23 +744,30 @@ impl Launcher {
                     }),
             )
             .child(
-                Button::new("add-game")
-                    .icon(IconName::Plus)
-                    .label("Add game folder…")
-                    .outline()
-                    .w_full()
-                    .on_click(cx.listener(|this, _, window, cx| this.add_game(window, cx))),
-            )
-            .child(
-                Button::new("settings")
-                    .label("Settings")
-                    .ghost()
-                    .w_full()
-                    .selected(self.page == Page::Settings)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.page = Page::Settings;
-                        cx.notify();
-                    })),
+                h_flex()
+                    .pt_2()
+                    .gap_1()
+                    .border_t_1()
+                    .border_color(theme.sidebar_border)
+                    .child(
+                        Button::new("settings")
+                            .icon(IconName::Settings)
+                            .label("Settings")
+                            .ghost()
+                            .flex_1()
+                            .selected(self.page == Page::Settings)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.page = Page::Settings;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        Button::new("add-game")
+                            .icon(IconName::Plus)
+                            .outline()
+                            .tooltip("Add game folder (the one with MicrosoftGame.config)")
+                            .on_click(cx.listener(|this, _, window, cx| this.add_game(window, cx))),
+                    ),
             )
     }
 
