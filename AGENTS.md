@@ -28,9 +28,9 @@ the launcher detects the name, executable and runtime, and runs it.
 ## Layout
 
 | File | What it does |
-|------|--------------|
-| `src/main.rs` | Opens the window (1180×820, min 820×560). |
-| `src/ui.rs` | The whole window: `Launcher` view. Left sidebar (game list, footer with Settings and a `+` button that opens a folder picker), game page or settings page on the right, runtime output log at the bottom. |
+| --- | --- |
+| `src/main.rs` | Opens the window (1180×820, min 820×560). `AppAssets` = gpui-kit's default icons + `ExtraIcons`. |
+| `src/ui.rs` | The whole window: `Launcher` view. Left sidebar (game list, rows show only the game name (the runtime tag is on the game page header); each row has a trash button that appears while the row is hovered and asks for confirmation through `open_alert_dialog`, footer with Settings and a `+` button that opens a folder picker), game page or settings page on the right, runtime output log at the bottom. |
 | `src/model.rs` | `Settings` and `Game`, saved as TOML at `%APPDATA%\vi-launcher\settings.toml` (write, then rename). `Runtime`, `Console`, `parse_env`, `split_args`. |
 | `src/gamedir.rs` | Reads a game folder: `MicrosoftGame.config` (UTF-8 or UTF-16, name matched case-insensitively, since real dumps use `MicrosoftGame.Config`), the executable, the title id, XCL's per-title folder name. `shaders.rpf` + `XboxBvhBuilder.dll` means VIctory. |
 | `src/backend.rs` | Builds the command line (`Launch`) for each runtime and action (Play, WarmCache, Check), plus the data, diagnostics and `xcl.toml` paths. The header comment lists both runtimes' CLIs. |
@@ -41,6 +41,7 @@ the launcher detects the name, executable and runtime, and runs it.
 ## Conventions
 
 - UI uses `gpui-kit` components (`Button`, `Input`, `Tag`, `Switch`, `h_flex`/`v_flex`) and theme colors from `cx.theme()`. Reuse the helpers at the bottom of `ui.rs` (`section`, `field`, `segment`, `browse_button`, `banner`).
+- Icons: `gpui_kit::assets::Assets` only bundles gpui-kit's default icons (`default-icons.txt` in gpui-kit-assets). Any other Lucide icon (e.g. `IconName::Trash`) compiles but renders blank unless added to `icon_assets!(ExtraIcons, [...])` in `main.rs`.
 - Text fields save as the user types (`commit_*`); explicit actions use `save()`, which shows an error notification.
 - Errors shown to users are plain sentences (`Result<_, String>` in backend and gamedir).
 
